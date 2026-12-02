@@ -1,0 +1,19 @@
+node_modules/
+.next/
+.env
+.env.*
+!.env.example
+wallet*/
+Wallet*/
+*.pem
+*.sso
+*.p12
+*.jks
+tnsnames.ora
+sqlnet.ora
+*.tsbuildinfo
+*.log
+evidencias/
+
+# Documentos y capturas se entregan por separado.
+/docs/

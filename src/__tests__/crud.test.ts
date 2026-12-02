@@ -1,0 +1,20 @@
+import 'reflect-metadata';
+import { describe,it,expect,vi } from 'vitest';
+import type { DataSource } from 'typeorm';
+import { CrudService } from '../services/crud.service';
+import { positiveId, errorResponse } from '../lib/errors';
+const setup=()=>{const repo={findAndCount:vi.fn(),findOneBy:vi.fn(),create:vi.fn(v=>v),save:vi.fn(async v=>({id_categoria:9,...v})),preload:vi.fn(),delete:vi.fn()};const db={getRepository:()=>repo} as unknown as DataSource;return {repo,service:new CrudService(db,'categorias')};};
+describe('CRUD y contratos',()=>{
+ it('POST valida y filtra campos internos',async()=>{const {service}=setup();expect(await service.create({nombre:'  Cultura  '})).toEqual({id_categoria:9,nombre:'Cultura'});});
+ it('rechaza asignación de ID y campos ajenos',async()=>{const {service,repo}=setup();await expect(service.create({nombre:'x',id_categoria:1})).rejects.toMatchObject({status:400});expect(repo.save).not.toHaveBeenCalled();});
+ it('GET devuelve DTO sin propiedades internas',async()=>{const {service,repo}=setup();repo.findOneBy.mockResolvedValue({id_categoria:1,nombre:'Cultural',hash_contrasena:'secreto'});expect(await service.find(1)).toEqual({id_categoria:1,nombre:'Cultural'});});
+ it('GET inexistente devuelve 404',async()=>{const {service,repo}=setup();repo.findOneBy.mockResolvedValue(null);await expect(service.find(99)).rejects.toMatchObject({status:404});});
+ it('GET paginado conserva total y filtra DTO',async()=>{const {service,repo}=setup();repo.findAndCount.mockResolvedValue([[{id_categoria:2,nombre:'Demo',interno:'x'}],51]);expect(await service.list(2)).toEqual({data:[{id_categoria:2,nombre:'Demo'}],total:51,page:2,pageSize:50});expect(repo.findAndCount).toHaveBeenCalledWith(expect.objectContaining({skip:50,take:50}));});
+ it('PUT actualiza un registro existente',async()=>{const {service,repo}=setup();repo.preload.mockResolvedValue({id_categoria:9,nombre:'Nuevo'});expect(await service.update(9,{nombre:'Nuevo'})).toEqual({id_categoria:9,nombre:'Nuevo'});});
+ it('PUT inexistente devuelve 404',async()=>{const {service,repo}=setup();repo.preload.mockResolvedValue(undefined);await expect(service.update(9,{nombre:'Nuevo'})).rejects.toMatchObject({status:404});});
+ it('DELETE confirma afectación',async()=>{const {service,repo}=setup();repo.delete.mockResolvedValue({affected:1});await service.remove(1);expect(repo.delete).toHaveBeenCalledWith({id_categoria:1});});
+ it('DELETE inexistente devuelve 404',async()=>{const {service,repo}=setup();repo.delete.mockResolvedValue({affected:0});await expect(service.remove(1)).rejects.toMatchObject({status:404});});
+ it.each(['0','-1','1x','1.5','9007199254740992'])('rechaza ID inválido %s',id=>{expect(()=>positiveId(id)).toThrow();});
+ it('oculta detalles del driver en fallos inesperados',async()=>{const response=errorResponse(new Error('password=secreto'));expect(response.status).toBe(503);expect(await response.text()).not.toContain('secreto');});
+ it.each([1,2291,2292])('devuelve 409 para conflicto Oracle %s',errorNum=>{expect(errorResponse({driverError:{errorNum}}).status).toBe(409);});
+});
